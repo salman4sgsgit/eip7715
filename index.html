@@ -1,0 +1,171 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fingold Wallet Compatibility Test</title>
+  <style>
+    body {
+      background: #101114;
+      color: white;
+      font-family: Arial, sans-serif;
+      padding: 24px;
+      max-width: 650px;
+      margin: auto;
+    }
+    .panel {
+      background: #1d2026;
+      border: 1px solid #383d47;
+      border-radius: 14px;
+      padding: 20px;
+      margin-top: 18px;
+    }
+    button {
+      background: #d7ad53;
+      color: #111;
+      border: 0;
+      border-radius: 9px;
+      padding: 14px 20px;
+      font-weight: bold;
+      width: 100%;
+      margin: 16px 0;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+      color: #a9e6b5;
+    }
+    .note { color: #aeb4c0; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h2>FINGOLD</h2>
+  <p>Trust Wallet ERC-7715 Compatibility Test</p>
+
+  <div class="panel">
+    <p><b>Network:</b> BNB Smart Chain</p>
+    <p><b>Chain ID:</b> 56 (0x38)</p>
+    <p><b>Token:</b> FGD</p>
+    <p class="note">
+      This test only reads wallet capabilities.
+      It does not request account access, signatures,
+      transactions or token approvals.
+    </p>
+
+    <button id="testButton">CHECK WALLET COMPATIBILITY</button>
+    <pre id="result">Waiting for test...</pre>
+  </div>
+
+<script>
+const TOKEN = "0x13DD43B541fCDD1CE50c33F5dfD0b37a0EA57777";
+
+function normalizeChainId(id) {
+  try {
+    return "0x" + BigInt(id).toString(16);
+  } catch {
+    return String(id).toLowerCase();
+  }
+}
+
+function getTrustProvider() {
+  const candidates = [];
+
+  if (window.trustwallet?.ethereum) {
+    candidates.push(window.trustwallet.ethereum);
+  }
+
+  if (window.ethereum?.isTrust) {
+    candidates.push(window.ethereum);
+  }
+
+  if (Array.isArray(window.ethereum?.providers)) {
+    candidates.push(
+      ...window.ethereum.providers.filter(p => p?.isTrust)
+    );
+  }
+
+  return candidates[0] || null;
+}
+
+document.getElementById("testButton").onclick = async () => {
+  const result = document.getElementById("result");
+
+  result.textContent = "Checking wallet...";
+
+  try {
+    const provider = getTrustProvider();
+
+    if (!provider) {
+      throw new Error(
+        "Trust Wallet provider not detected. Open this page inside the Trust Wallet dApp browser."
+      );
+    }
+
+    const chainId = await provider.request({
+      method: "eth_chainId"
+    });
+
+    let permissions;
+
+    try {
+      permissions = await provider.request({
+        method: "wallet_getSupportedExecutionPermissions",
+        params: []
+      });
+    } catch (error) {
+      throw new Error(
+        "ERC-7715 capability method unavailable: " +
+        error.message
+      );
+    }
+
+    const erc20 =
+      permissions?.["erc20-token-allowance"];
+
+    const supportedChains =
+      erc20?.chainIds || [];
+
+    const bscSupported = supportedChains.some(
+      id => normalizeChainId(id) === "0x38"
+    );
+
+    const report = {
+      test: "Fingold ERC-7715 compatibility",
+      token: TOKEN,
+      wallet: "Trust Wallet",
+      trustProviderDetected: true,
+      isTrustFlag: provider.isTrust === true,
+      currentChain: chainId,
+      currentNetworkIsBSC:
+        normalizeChainId(chainId) === "0x38",
+      erc7715MethodAvailable: true,
+      supportedPermissionTypes:
+        Object.keys(permissions || {}),
+      erc20TokenAllowanceSupported:
+        !!erc20,
+      supportedERC20Chains:
+        supportedChains,
+      bscERC20PermissionSupported:
+        bscSupported,
+      ruleTypes:
+        erc20?.ruleTypes || []
+    };
+
+    result.textContent = JSON.stringify(
+      report,
+      null,
+      2
+    );
+
+  } catch (error) {
+    result.textContent = JSON.stringify({
+      test: "Failed",
+      error: error.message
+    }, null, 2);
+  }
+};
+</script>
+</body>
+</html>
